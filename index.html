@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lucky Wheel - Restaurant Bonus</title>
+    <style>
+        body {
+            font-family: 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f7f9fc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        h1 { color: #2c3e50; margin-bottom: 20px; text-shadow: 1px 1px 2px rgba(0,0,0,0.1); }
+
+        .wheel-container {
+            position: relative;
+            width: 450px;
+            height: 450px;
+        }
+
+        /* 红色固定指针 */
+        .pointer {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 18px solid transparent;
+            border-right: 18px solid transparent;
+            border-top: 45px solid #e74c3c;
+            z-index: 10;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.2));
+        }
+
+        /* 圆形轴心 */
+        .center-hub {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            background: white;
+            border-radius: 50%;
+            z-index: 5;
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+            border: 5px solid #f1f2f6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #333;
+        }
+
+        canvas {
+            border-radius: 50%;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            background-color: #fff;
+        }
+
+        .controls {
+            margin-top: 40px;
+            display: flex;
+            gap: 20px;
+        }
+
+        button {
+            padding: 14px 35px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            border-radius: 12px;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        #spin-btn {
+            background-color: #e74c3c;
+            color: white;
+        }
+
+        #spin-btn:hover { background-color: #ff5e4d; transform: translateY(-2px); }
+        #spin-btn:active { transform: translateY(0); }
+        #spin-btn:disabled { background-color: #bdc3c7; cursor: not-allowed; }
+
+        #reset-btn {
+            background-color: #3498db;
+            color: white;
+        }
+
+        #reset-btn:hover { background-color: #5dade2; }
+
+        .result-text {
+            margin-top: 25px;
+            font-size: 26px;
+            font-weight: bold;
+            color: #e74c3c;
+            height: 35px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🎡 KYOU SUSHI 🎡</h1>
+    <h1>🍀 Bonne Chance ! 🍀</h1>
+
+
+    <div class="wheel-container">
+        <div class="pointer"></div>
+        <div class="center-hub"> 💖</div>
+        <canvas id="wheel" width="450" height="450"></canvas>
+    </div>
+
+    <div class="result-text" id="result-display"></div>
+
+    <div class="controls">
+        <button id="spin-btn">LANCER</button>
+        <button id="reset-btn">RÉESSAYER</button>
+    </div>
+
+   
+
+    <audio id="bg-music" loop>
+    <source src="https://assets.mixkit.co/active_storage/sfx/2019/2019-preview.mp3" type="audio/mpeg">
+</audio>
+
+    <script>
+        const canvas = document.getElementById('wheel');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const resultDisplay = document.getElementById('result-display');
+        const music = document.getElementById('bg-music');
+
+        // 内容
+        const prizes = [
+            "Bon d’achat 5€", 
+            "Nems poulet", 
+            "Coca-Cola", 
+            “Maki”, 
+            "Gyoza", 
+            "-10% sur l’addition", 
+            "Merci"
+        ];
+
+        // 配色
+        const colors = [
+            "#FFADAD", "#FFD6A5", "#FDFFB6", "#CAFFBF", 
+            "#9BF6FF", "#A0C4FF", "#BDB2FF"
+        ];
+
+        let startAngle = 0;
+        const arc = Math.PI / (prizes.length / 2); // 7等分弧度
+        let spinTimeout = null;
+        let spinAngleStart = 0;
+        let spinTime = 0;
+        let spinTimeTotal = 0;
+
+                function drawWheel() {
+            ctx.clearRect(0, 0, 450, 450);
+            const outsideRadius = 220; // 外圆半径
+            const textRadius = 145;    // 文字中心点半径
+            const centerX = 225;
+            const centerY = 225;
+
+            for (let i = 0; i < prizes.length; i++) {
+                const angle = startAngle + i * arc;
+                ctx.fillStyle = colors[i];
+
+                // 扇区
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, outsideRadius, angle, angle + arc, false);
+                ctx.lineTo(centerX, centerY);
+                ctx.fill();
+                ctx.strokeStyle = "#fff";
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                // 文字
+                ctx.save();
+                ctx.fillStyle = "#2c3e50";
+                
+                // 将坐标原点移到扇区中心线上
+                ctx.translate(centerX + Math.cos(angle + arc / 2) * textRadius, centerY + Math.sin(angle + arc / 2) * textRadius);
+                // 旋转文字，使其垂直于半径方向
+                ctx.rotate(angle + arc / 2 + Math.PI / 2);
+                
+                const text = prizes[i];
+                
+                // 
+                let fontSize = 20;
+                if (text.length > 10) fontSize = 18; // 长文本缩小字号
+                if (text.length > 15) fontSize = 16; // 极长文本更小
+
+               // 1. 纯黑
+                     ctx.fillStyle = "#000000"; 
+
+                // 2. 确保使用了 bold
+                   ctx.font = `900 ${fontSize}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+                
+                
+                // 自动换行
+                if (text.includes(' ') && text.length > 8) {
+                    const words = text.split(' ');
+                    // 复杂短语
+                    // 两半显示
+                    const mid = Math.ceil(words.length / 2);
+                    const line1 = words.slice(0, mid).join(' ');
+                    const line2 = words.slice(mid).join(' ');
+                    
+                    ctx.fillText(line1, -ctx.measureText(line1).width / 2, -5);
+                    ctx.fillText(line2, -ctx.measureText(line2).width / 2, fontSize + 2);
+                } else {
+                    // 短文本直接居中
+                    ctx.fillText(text, -ctx.measureText(text).width / 2, 0);
+                }
+                
+                ctx.restore();
+            }
+        }
+        function rotateWheel() {
+            spinTime += 30;
+            if (spinTime >= spinTimeTotal) {
+                stopRotateWheel();
+                return;
+            }
+            const spinAngle = spinAngleStart - easeOut(spinTime, 0, spinAngleStart, spinTimeTotal);
+            startAngle += (spinAngle * Math.PI / 180);
+            drawWheel();
+            spinTimeout = setTimeout(rotateWheel, 30);
+        }
+
+        function stopRotateWheel() {
+            clearTimeout(spinTimeout);
+            music.pause();
+            music.currentTime = 0;
+
+            // 计算指针所指位置（指针在上方 270度位置）
+            const degrees = startAngle * 180 / Math.PI + 90;
+            const arcd = arc * 180 / Math.PI;
+            const index = Math.floor((360 - degrees % 360) / arcd) % prizes.length;
+            
+            const prize = prizes[index];
+            resultDisplay.innerText = "Félicitations : " + prize;
+            
+            // 延迟弹出
+            setTimeout(() => {
+                alert("🎉 GAGNÉ ! 🎉\n\nVous avez gagné : " + prize);
+                spinBtn.disabled = false;
+            }, 500);
+        }
+
+        function easeOut(t, b, c, d) {
+            const ts = (t /= d) * t;
+            const tc = ts * t;
+            return b + c * (tc + -3 * ts + 3 * t);
+        }
+
+        spinBtn.addEventListener('click', () => {
+            resultDisplay.innerText = "";
+            spinAngleStart = Math.random() * 10 + 15; // 初始速度
+            spinTime = 0;
+            spinTimeTotal = Math.random() * 2000 + 4000; // 旋转 4-6 秒
+            
+            spinBtn.disabled = true;
+            music.play();
+            rotateWheel();
+        });
+
+        resetBtn.addEventListener('click', () => {
+            startAngle = 0;
+            resultDisplay.innerText = "";
+            drawWheel();
+            spinBtn.disabled = false;
+        });
+
+        drawWheel(); // 页面加载时初次绘制
+    </script>
+</body>
+</html>
